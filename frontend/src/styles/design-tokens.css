@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-canvas: #050814;
+  --bg-surface: #090e1f;
+  --bg-elevated: #0d1428;
+  --bg-card: #111a33;
+  --border-subtle: rgba(148, 163, 184, 0.12);
+  --border-active: rgba(59, 130, 246, 0.45);
+  --accent-blue: #3b82f6;
+  --accent-violet: #8b5cf6;
+  --risk-high: #ef4444;
+  --risk-medium: #f59e0b;
+  --risk-low: #10b981;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: #f1f5f9;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+
+  /* Custom SOC dark scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #050814;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #1e293b;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #334155;
+  }
+}
+
+@layer components {
+  .soc-surface {
+    @apply bg-navy-900/90 backdrop-blur-md border border-border-subtle rounded-xl shadow-panel;
+  }
+
+  .soc-surface-elevated {
+    @apply bg-navy-800/80 backdrop-blur-md border border-border-subtle rounded-xl shadow-panel;
+  }
+
+  .soc-grid-bg {
+    background-size: 32px 32px;
+    background-image:
+      linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}

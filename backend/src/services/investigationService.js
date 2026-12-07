@@ -1,0 +1,165 @@
+import mongoose from 'mongoose';
+import { Investigation } from '../models/Investigation.js';
+import { ExtractedEntity } from '../models/ExtractedEntity.js';
+import { getDatabaseStatus } from '../config/db.js';
+import { ApiError } from '../utils/ApiError.js';
+import { generatePrefixedId } from '../utils/idGenerator.js';
+import { extractDigitalEvidence } from './evidenceExtractionService.js';
+import { syncExtractedEntities } from './entityExtractorService.js';
+import { scoreThreatEvidence } from './threatScoringService.js';
+import { recordAuditLog } from './auditLogService.js';
+
+function assertDatabaseConnected() {
+  if (getDatabaseStatus() !== 'connected') {
+    throw new ApiError(
+      503,
+      'Database is currently unavailable. Please verify MongoDB connectivity.'
+    );
+  }
+}
+
+function buildIdLookupQuery(id) {
+  if (mongoose.Types.ObjectId.isValid(id)) {
+    return { $or: [{ _id: id }, { investigationId: id }] };
+  }
+  return { investigationId: id };
+}
+
+export async function createAndAnalyzeInvestigation({
+  originalMessage,
+  communicationSource,
+  req,
+}) {
+  assertDatabaseConnected();
+
+  const { extractedEntities, groupedIdentifiers: identifiers } =
+    extractDigitalEvidence(originalMessage);
+  const analysis = await scoreThreatEvidence({
+    originalMessage,
+    communicationSource,
+    extractedEntities,
+    groupedIdentifiers: identifiers,
+  });
+
+  const investigation = await Investigation.create({
+    investigationId: generatePrefixedId('INV'),
+    originalMessage,
+    communicationSource,
+    extractedIdentifiers: identifiers,
+    extractedEntities,
+    threatScore: analysis.threatScore,
+    threatSeverity: analysis.threatSeverity,
+    detectedIndicators: analysis.detectedIndicators,
+    historicalMatches: analysis.historicalMatches,
+    investigationSummary: analysis.investigationSummary,
+    scoringExplanation: analysis.scoringExplanation,
+    aiMetadata: analysis.aiMetadata,
+  });
+
+  const entityRefs = await syncExtractedEntities({
+    extractedEntities,
+    riskScore: analysis.threatScore,
+    riskSeverity: analysis.threatSeverity,
+    investigationObjectId: investigation._id,
+    isDemoData: false,
+  });
+
+  if (entityRefs.length > 0) {
+    investigation.extractedEntityRefs = entityRefs;
+    await investigation.save();
+  }
+
+  await recordAuditLog({
+    action: 'ANALYZE_EVIDENCE',
+    resourceType: 'INVESTIGATION',
+    resourceId: investigation.investigationId,
+    req,
+    details: {
+      communicationSource,
+      threatScore: investigation.threatScore,
+      threatSeverity: investigation.threatSeverity,
+      extractedEntityCount: entityRefs.length,
+    },
+  });
+
+  return investigation;
+}
+
+export async function listInvestigations({
+  page = 1,
+  limit = 20,
+  severity,
+  source,
+  search,
+}) {
+  assertDatabaseConnected();
+
+  const filter = {};
+  if (severity) filter.threatSeverity = severity;
+  if (source) filter.communicationSource = source;
+  if (search) {
+    filter.$or = [
+      { investigationId: { $regex: search, $options: 'i' } },
+      { originalMessage: { $regex: search, $options: 'i' } },
+      { investigationSummary: { $regex: search, $options: 'i' } },
+    ];
+  }
+
+  const skip = (page - 1) * limit;
+  const [items, total] = await Promise.all([
+    Investigation.find(filter)
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Investigation.countDocuments(filter),
+  ]);
+
+  return {
+    items,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit) || 1,
+    },
+  };
+}
+
+export async function getInvestigationById(id) {
+  assertDatabaseConnected();
+
+  const investigation = await Investigation.findOne(buildIdLookupQuery(id))
+    .populate('extractedEntityRefs', 'entityId type displayValue riskScore riskSeverity occurrenceCount')
+    .lean();
+
+  if (!investigation) {
+    throw new ApiError(404, `Investigation not found: ${id}`);
+  }
+
+  return investigation;
+}
+
+export async function deleteInvestigationById(id, req) {
+  assertDatabaseConnected();
+
+  const deleted = await Investigation.findOneAndDelete(buildIdLookupQuery(id));
+  if (!deleted) {
+    throw new ApiError(404, `Investigation not found: ${id}`);
+  }
+
+  await ExtractedEntity.updateMany(
+    { linkedInvestigations: deleted._id },
+    { $pull: { linkedInvestigations: deleted._id } }
+  );
+
+  await recordAuditLog({
+    action: 'DELETE_INVESTIGATION',
+    resourceType: 'INVESTIGATION',
+    resourceId: deleted.investigationId,
+    req,
+    details: { deletedObjectId: deleted._id.toString() },
+  });
+
+  return deleted;
+}
