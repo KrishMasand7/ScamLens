@@ -1,7 +1,8 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { ScanSearch, FolderSearch, Share2, FileText } from 'lucide-react';
+import { FolderSearch, Share2, FileText } from 'lucide-react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { DashboardPage } from '@/pages/DashboardPage';
+import { AnalyzeEvidencePage } from '@/pages/AnalyzeEvidencePage';
 import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage';
 
 export function App() {
@@ -10,16 +11,7 @@ export function App() {
       <Routes>
         <Route element={<AppLayout />}>
           <Route path="/" element={<DashboardPage />} />
-          <Route
-            path="/analyze"
-            element={
-              <ModulePlaceholderPage
-                title="Evidence Analyzer"
-                description="Multi-modal suspicious URL, message, and screenshot threat inspection."
-                icon={ScanSearch}
-              />
-            }
-          />
+          <Route path="/analyze" element={<AnalyzeEvidencePage />} />
           <Route
             path="/investigations"
             element={

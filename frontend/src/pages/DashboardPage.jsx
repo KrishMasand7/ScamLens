@@ -1,9 +1,11 @@
+import { Link } from 'react-router-dom';
 import {
   ShieldAlert,
   Activity,
   Cpu,
   AlertTriangle,
   CheckCircle2,
+  ScanSearch,
 } from 'lucide-react';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { StatCard } from '@/components/ui/StatCard';
@@ -18,9 +20,17 @@ export function DashboardPage() {
         title="Security Operations Overview"
         description="ScamLens AI design system & foundational architecture shell (PS-02)."
         actions={
-          <Button variant="secondary" size="sm">
-            Architecture Ready
-          </Button>
+          <>
+            <Link to="/analyze">
+              <Button variant="primary" size="sm">
+                <ScanSearch className="h-3.5 w-3.5" />
+                <span>Start Investigation</span>
+              </Button>
+            </Link>
+            <Button variant="secondary" size="sm">
+              Architecture Ready
+            </Button>
+          </>
         }
       />
 

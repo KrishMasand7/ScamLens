@@ -261,6 +261,16 @@ export function passesLuhnCheck(digits) {
   return sum % 10 === 0;
 }
 
+export function maskCardNumber(value = '') {
+  const digits = String(value).replace(/\D/g, '');
+  if (digits.length < 4) return '****';
+  const last4 = digits.slice(-4);
+  if (digits.length === 16) {
+    return `****-****-****-${last4}`;
+  }
+  return `${'*'.repeat(Math.max(8, digits.length - 4))}${last4}`;
+}
+
 function detectCardNetwork(digits) {
   if (/^4\d{12}(\d{3})?(\d{3})?$/.test(digits)) return 'VISA';
   if (/^(?:5[1-5]\d{14}|2(?:22[1-9]|2[3-9]\d|[3-6]\d\d|7[01]\d|720)\d{12})$/.test(digits)) {
@@ -318,6 +328,7 @@ export function extractDigitalEvidence(rawText = '') {
   const text = String(rawText || '');
   const entityMap = new Map();
   const occupiedSpans = [];
+  const cardMaskSpans = [];
 
   function addEntity({
     entityType,
@@ -559,7 +570,7 @@ export function extractDigitalEvidence(rawText = '') {
   while ((match = cardRegex.exec(text)) !== null) {
     const rawMatched = match[0].trim();
     const start = match.index;
-    const end = start + match[0].length;
+    const end = start + rawMatched.length;
     if (overlapsAny(start, end, occupiedSpans)) continue;
 
     const digits = rawMatched.replace(/[\s-]/g, '');
@@ -570,16 +581,19 @@ export function extractDigitalEvidence(rawText = '') {
     if (!network || !passesLuhnCheck(digits)) continue;
 
     occupiedSpans.push({ start, end });
+    const maskedCard = maskCardNumber(digits);
+    cardMaskSpans.push({ start, end, replacement: maskedCard });
+
     const context = getContextWindow(text, start, end);
-    const indicators = ['LUHN_VERIFIED_CARD', `CARD_NETWORK_${network}`];
+    const indicators = ['LUHN_VERIFIED_CARD', `CARD_NETWORK_${network}`, 'CARD_NUMBER_MASKED'];
     if (/\b(card|cvv|expiry|exp|pin|debit|credit|visa|mastercard|rupay|verify)\b/i.test(context)) {
       indicators.push('CARD_PAYMENT_CONTEXT');
     }
 
     addEntity({
       entityType: 'CARD_NUMBER',
-      originalValue: rawMatched,
-      normalizedValue: digits,
+      originalValue: maskedCard,
+      normalizedValue: maskedCard,
       detectionMethod: 'LUHN_CHECKSUM_AND_BIN_VALIDATION',
       confidence: indicators.includes('CARD_PAYMENT_CONTEXT') ? 96 : 86,
       associatedIndicators: indicators,
@@ -891,8 +905,20 @@ export function extractDigitalEvidence(rawText = '') {
     }
   }
 
+  let sanitizedMessage = text;
+  if (cardMaskSpans.length > 0) {
+    cardMaskSpans.sort((a, b) => b.start - a.start);
+    for (const span of cardMaskSpans) {
+      sanitizedMessage =
+        sanitizedMessage.slice(0, span.start) +
+        span.replacement +
+        sanitizedMessage.slice(span.end);
+    }
+  }
+
   return {
     extractedEntities,
     groupedIdentifiers: grouped,
+    sanitizedMessage,
   };
 }

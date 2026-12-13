@@ -54,8 +54,10 @@ const detectedIndicatorSchema = new mongoose.Schema(
     description: { type: String, trim: true, default: '' },
     evidencePhrase: { type: String, trim: true, default: '' },
     evidence: { type: String, trim: true, default: '' },
+    evidenceItems: { type: [String], default: [] },
     pointsAssigned: { type: Number, min: 0, max: 100, default: 0 },
     weight: { type: Number, min: 0, max: 100, default: 0 },
+    contributionPercent: { type: Number, min: 0, max: 100, default: 0 },
     severityContribution: { type: String, enum: THREAT_SEVERITIES, required: true },
     severity: { type: String, enum: THREAT_SEVERITIES, required: true },
     scoringBucket: { type: String, trim: true, default: '' },
@@ -123,13 +125,39 @@ const investigationSchema = new mongoose.Schema(
       required: true,
       default: 'LOW',
     },
+    riskCategory: {
+      type: String,
+      trim: true,
+      default: 'BENIGN',
+    },
+    riskFactors: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: [],
+    },
     detectedIndicators: {
       type: [detectedIndicatorSchema],
+      default: [],
+    },
+    positiveSignals: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: [],
+    },
+    negativeSignals: {
+      type: [mongoose.Schema.Types.Mixed],
       default: [],
     },
     historicalMatches: {
       type: [historicalMatchSchema],
       default: [],
+    },
+    recommendations: {
+      type: [String],
+      default: [],
+    },
+    explanation: {
+      type: String,
+      trim: true,
+      default: '',
     },
     investigationSummary: {
       type: String,

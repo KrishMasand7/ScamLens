@@ -32,8 +32,12 @@ export async function createAndAnalyzeInvestigation({
 }) {
   assertDatabaseConnected();
 
-  const { extractedEntities, groupedIdentifiers: identifiers } =
-    extractDigitalEvidence(originalMessage);
+  const {
+    extractedEntities,
+    groupedIdentifiers: identifiers,
+    sanitizedMessage,
+  } = extractDigitalEvidence(originalMessage);
+
   const analysis = await scoreThreatEvidence({
     originalMessage,
     communicationSource,
@@ -43,14 +47,20 @@ export async function createAndAnalyzeInvestigation({
 
   const investigation = await Investigation.create({
     investigationId: generatePrefixedId('INV'),
-    originalMessage,
+    originalMessage: sanitizedMessage || originalMessage,
     communicationSource,
     extractedIdentifiers: identifiers,
     extractedEntities,
     threatScore: analysis.threatScore,
     threatSeverity: analysis.threatSeverity,
+    riskCategory: analysis.riskCategory,
+    riskFactors: analysis.riskFactors,
     detectedIndicators: analysis.detectedIndicators,
+    positiveSignals: analysis.positiveSignals,
+    negativeSignals: analysis.negativeSignals,
     historicalMatches: analysis.historicalMatches,
+    recommendations: analysis.recommendations,
+    explanation: analysis.explanation,
     investigationSummary: analysis.investigationSummary,
     scoringExplanation: analysis.scoringExplanation,
     aiMetadata: analysis.aiMetadata,

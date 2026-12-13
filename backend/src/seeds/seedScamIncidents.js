@@ -340,7 +340,7 @@ async function seedDatabase() {
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
 
-    const scoreMap = { LOW: 25, MEDIUM: 50, HIGH: 75, CRITICAL: 92 };
+    const scoreMap = { LOW: 15, MEDIUM: 38, HIGH: 62, CRITICAL: 90 };
     await syncExtractedEntities({
       identifiers: incident.extractedEntities,
       riskScore: scoreMap[incident.severity] || 60,
