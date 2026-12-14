@@ -1,19 +1,20 @@
-import mongoose from 'mongoose';
-import { Investigation } from '../models/Investigation.js';
-import { ExtractedEntity } from '../models/ExtractedEntity.js';
-import { getDatabaseStatus } from '../config/db.js';
-import { ApiError } from '../utils/ApiError.js';
-import { generatePrefixedId } from '../utils/idGenerator.js';
-import { extractDigitalEvidence } from './evidenceExtractionService.js';
-import { syncExtractedEntities } from './entityExtractorService.js';
-import { scoreThreatEvidence } from './threatScoringService.js';
-import { recordAuditLog } from './auditLogService.js';
+import mongoose from "mongoose";
+import { Investigation } from "../models/Investigation.js";
+import { ExtractedEntity } from "../models/ExtractedEntity.js";
+import { getDatabaseStatus } from "../config/db.js";
+import { ApiError } from "../utils/ApiError.js";
+import { generatePrefixedId } from "../utils/idGenerator.js";
+import { extractDigitalEvidence } from "./evidenceExtractionService.js";
+import { syncExtractedEntities } from "./entityExtractorService.js";
+import { scoreThreatEvidence } from "./threatScoringService.js";
+import { enrichAnalysisWithAi } from "./aiEnrichmentService.js";
+import { recordAuditLog } from "./auditLogService.js";
 
 function assertDatabaseConnected() {
-  if (getDatabaseStatus() !== 'connected') {
+  if (getDatabaseStatus() !== "connected") {
     throw new ApiError(
       503,
-      'Database is currently unavailable. Please verify MongoDB connectivity.'
+      "Database is currently unavailable. Please verify MongoDB connectivity.",
     );
   }
 }
@@ -38,15 +39,21 @@ export async function createAndAnalyzeInvestigation({
     sanitizedMessage,
   } = extractDigitalEvidence(originalMessage);
 
-  const analysis = await scoreThreatEvidence({
+  const baseAnalysis = await scoreThreatEvidence({
     originalMessage,
     communicationSource,
     extractedEntities,
     groupedIdentifiers: identifiers,
   });
 
+  const analysis = await enrichAnalysisWithAi({
+    originalMessage: sanitizedMessage || originalMessage,
+    communicationSource,
+    analysis: baseAnalysis,
+  });
+
   const investigation = await Investigation.create({
-    investigationId: generatePrefixedId('INV'),
+    investigationId: generatePrefixedId("INV"),
     originalMessage: sanitizedMessage || originalMessage,
     communicationSource,
     extractedIdentifiers: identifiers,
@@ -80,8 +87,8 @@ export async function createAndAnalyzeInvestigation({
   }
 
   await recordAuditLog({
-    action: 'ANALYZE_EVIDENCE',
-    resourceType: 'INVESTIGATION',
+    action: "ANALYZE_EVIDENCE",
+    resourceType: "INVESTIGATION",
     resourceId: investigation.investigationId,
     req,
     details: {
@@ -109,9 +116,9 @@ export async function listInvestigations({
   if (source) filter.communicationSource = source;
   if (search) {
     filter.$or = [
-      { investigationId: { $regex: search, $options: 'i' } },
-      { originalMessage: { $regex: search, $options: 'i' } },
-      { investigationSummary: { $regex: search, $options: 'i' } },
+      { investigationId: { $regex: search, $options: "i" } },
+      { originalMessage: { $regex: search, $options: "i" } },
+      { investigationSummary: { $regex: search, $options: "i" } },
     ];
   }
 
@@ -140,7 +147,10 @@ export async function getInvestigationById(id) {
   assertDatabaseConnected();
 
   const investigation = await Investigation.findOne(buildIdLookupQuery(id))
-    .populate('extractedEntityRefs', 'entityId type displayValue riskScore riskSeverity occurrenceCount')
+    .populate(
+      "extractedEntityRefs",
+      "entityId type displayValue riskScore riskSeverity occurrenceCount",
+    )
     .lean();
 
   if (!investigation) {
@@ -160,12 +170,12 @@ export async function deleteInvestigationById(id, req) {
 
   await ExtractedEntity.updateMany(
     { linkedInvestigations: deleted._id },
-    { $pull: { linkedInvestigations: deleted._id } }
+    { $pull: { linkedInvestigations: deleted._id } },
   );
 
   await recordAuditLog({
-    action: 'DELETE_INVESTIGATION',
-    resourceType: 'INVESTIGATION',
+    action: "DELETE_INVESTIGATION",
+    resourceType: "INVESTIGATION",
     resourceId: deleted.investigationId,
     req,
     details: { deletedObjectId: deleted._id.toString() },
