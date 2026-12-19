@@ -381,6 +381,33 @@ const TECH_OR_KYC_SUBRULES = [
   },
 ];
 
+function buildPhoneMatchRegex(phoneValue) {
+  const digits = String(phoneValue || '').replace(/\D/g, '');
+  if (digits.length < 7) return null;
+  const pattern = digits
+    .split('')
+    .map((d) => escapeRegex(d))
+    .join('[\\s.-]*');
+  return new RegExp(`^\\+?${pattern}$`);
+}
+
+function normalizeComparablePhone(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  return digits.length >= 7 ? digits : String(value || '').toLowerCase();
+}
+
+const ENTITY_TYPE_HUMAN_LABELS = {
+  DOMAIN: 'domain',
+  URL: 'URL',
+  EMAIL: 'email address',
+  PHONE: 'phone number',
+  PHONE_NUMBER: 'phone number',
+  CRYPTO_WALLET: 'crypto wallet',
+  UPI_ID: 'UPI ID',
+  PAYMENT_HANDLE: 'payment handle',
+  IP_ADDRESS: 'IP address',
+};
+
 /**
  * Matches concrete extracted identifiers against actual ScamIncident documents in MongoDB.
  * Never invents matches, never queries when no concrete suspicious identifiers exist,
@@ -406,6 +433,9 @@ export async function matchHistoricalIncidents(
   const emails = (extractedIdentifiers.emails || []).map((e) => e.toLowerCase());
   const phoneNumbers = extractedIdentifiers.phoneNumbers || [];
   const cryptoWallets = extractedIdentifiers.cryptoWallets || [];
+  const upiSet = new Set(
+    (extractedIdentifiers.upiIds || []).map((u) => String(u).toLowerCase())
+  );
   const paymentHandles = Array.from(
     new Set([
       ...(extractedIdentifiers.paymentHandles || []),
@@ -425,7 +455,12 @@ export async function matchHistoricalIncidents(
     queryClauses.push({ 'extractedEntities.emails': { $in: emails } });
   }
   if (phoneNumbers.length) {
-    queryClauses.push({ 'extractedEntities.phoneNumbers': { $in: phoneNumbers } });
+    const phoneRegexes = phoneNumbers
+      .map((p) => buildPhoneMatchRegex(p))
+      .filter(Boolean);
+    if (phoneRegexes.length) {
+      queryClauses.push({ 'extractedEntities.phoneNumbers': { $in: phoneRegexes } });
+    }
   }
   if (cryptoWallets.length) {
     const walletRegexes = cryptoWallets.map((w) => new RegExp(`^${escapeRegex(w)}$`, 'i'));
@@ -450,33 +485,126 @@ export async function matchHistoricalIncidents(
     return [];
   }
 
+  const fieldConfigs = [
+    {
+      field: 'domains',
+      incomingList: suspiciousDomains,
+      entityType: () => 'DOMAIN',
+      normalize: (v) => String(v).toLowerCase(),
+      buildDbFilter: (v) => ({ 'extractedEntities.domains': String(v).toLowerCase() }),
+    },
+    {
+      field: 'urls',
+      incomingList: suspiciousUrls,
+      entityType: () => 'URL',
+      normalize: (v) => String(v).toLowerCase(),
+      buildDbFilter: (v) => ({ 'extractedEntities.urls': v }),
+    },
+    {
+      field: 'emails',
+      incomingList: emails,
+      entityType: () => 'EMAIL',
+      normalize: (v) => String(v).toLowerCase(),
+      buildDbFilter: (v) => ({ 'extractedEntities.emails': String(v).toLowerCase() }),
+    },
+    {
+      field: 'phoneNumbers',
+      incomingList: phoneNumbers,
+      entityType: () => 'PHONE',
+      normalize: (v) => normalizeComparablePhone(v),
+      buildDbFilter: (v) => {
+        const rx = buildPhoneMatchRegex(v);
+        return rx ? { 'extractedEntities.phoneNumbers': rx } : { 'extractedEntities.phoneNumbers': v };
+      },
+    },
+    {
+      field: 'cryptoWallets',
+      incomingList: cryptoWallets,
+      entityType: () => 'CRYPTO_WALLET',
+      normalize: (v) => String(v).toLowerCase(),
+      buildDbFilter: (v) => ({
+        'extractedEntities.cryptoWallets': new RegExp(`^${escapeRegex(v)}$`, 'i'),
+      }),
+    },
+    {
+      field: 'paymentHandles',
+      incomingList: paymentHandles,
+      entityType: (v) => (upiSet.has(String(v).toLowerCase()) ? 'UPI_ID' : 'PAYMENT_HANDLE'),
+      normalize: (v) => String(v).toLowerCase(),
+      buildDbFilter: (v) => ({ 'extractedEntities.paymentHandles': String(v).toLowerCase() }),
+    },
+    {
+      field: 'ipAddresses',
+      incomingList: ipAddresses,
+      entityType: () => 'IP_ADDRESS',
+      normalize: (v) => String(v).toLowerCase(),
+      buildDbFilter: (v) => ({ 'extractedEntities.ipAddresses': v }),
+    },
+  ];
+
+  const sharedCountCache = new Map();
+  const canQueryDbCounts = !incidentLookupFn && getDatabaseStatus() === 'connected';
+
+  async function resolveSharedIncidentCount(cfg, rawValue) {
+    const cacheKey = `${cfg.field}::${cfg.normalize(rawValue)}`;
+    if (sharedCountCache.has(cacheKey)) {
+      return sharedCountCache.get(cacheKey);
+    }
+    let count;
+    if (canQueryDbCounts) {
+      count = await ScamIncident.countDocuments(cfg.buildDbFilter(rawValue));
+    } else {
+      const targetNorm = cfg.normalize(rawValue);
+      count = candidates.filter((cand) =>
+        (cand.extractedEntities?.[cfg.field] || []).some((v) => cfg.normalize(v) === targetNorm)
+      ).length;
+    }
+    const safeCount = Math.max(1, count || 1);
+    sharedCountCache.set(cacheKey, safeCount);
+    return safeCount;
+  }
+
   const matches = [];
 
   for (const incident of candidates) {
     const matchedIdentifiers = [];
+    const matchedEntities = [];
     const entities = incident.extractedEntities || {};
 
-    const fieldPairs = [
-      ['domains', suspiciousDomains],
-      ['urls', suspiciousUrls],
-      ['emails', emails],
-      ['phoneNumbers', phoneNumbers],
-      ['cryptoWallets', cryptoWallets],
-      ['paymentHandles', paymentHandles],
-      ['ipAddresses', ipAddresses],
-    ];
-
-    for (const [field, incomingList] of fieldPairs) {
-      const incomingSet = new Set(incomingList.map((v) => String(v).toLowerCase()));
-      for (const val of entities[field] || []) {
-        if (incomingSet.has(String(val).toLowerCase()) && !matchedIdentifiers.includes(val)) {
-          matchedIdentifiers.push(val);
+    for (const cfg of fieldConfigs) {
+      const incomingSet = new Set(cfg.incomingList.map((v) => cfg.normalize(v)));
+      for (const val of entities[cfg.field] || []) {
+        const normalizedVal = cfg.normalize(val);
+        if (incomingSet.has(normalizedVal)) {
+          if (!matchedIdentifiers.includes(val)) {
+            matchedIdentifiers.push(val);
+          }
+          const resolvedType = cfg.entityType(val);
+          if (
+            !matchedEntities.some(
+              (entry) =>
+                entry.entityType === resolvedType &&
+                cfg.normalize(entry.value) === normalizedVal
+            )
+          ) {
+            const sharedIncidentCount = await resolveSharedIncidentCount(cfg, val);
+            const humanType = ENTITY_TYPE_HUMAN_LABELS[resolvedType] || 'identifier';
+            matchedEntities.push({
+              value: val,
+              entityType: resolvedType,
+              sharedIncidentCount,
+              reason: `Exact normalized ${humanType} match found in incident ${incident.incidentId}.`,
+            });
+          }
         }
       }
     }
 
     if (matchedIdentifiers.length > 0) {
       const similarityScore = Math.min(98, 45 + matchedIdentifiers.length * 25);
+      const summaryTypes = matchedEntities
+        .map((e) => `${ENTITY_TYPE_HUMAN_LABELS[e.entityType] || e.entityType} "${e.value}"`)
+        .join(', ');
       matches.push({
         incidentRef: incident._id || null,
         incidentId: incident.incidentId,
@@ -484,6 +612,8 @@ export async function matchHistoricalIncidents(
         scamCategory: incident.scamCategory,
         similarityScore,
         matchedIdentifiers,
+        matchedEntities,
+        matchReason: `Matched normalized ${summaryTypes} against recorded incident ${incident.incidentId}.`,
         isDemoData: Boolean(incident.isDemoData),
       });
     }

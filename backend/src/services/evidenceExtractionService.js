@@ -685,6 +685,35 @@ export function extractDigitalEvidence(rawText = '') {
     });
   }
 
+  // 5b. International Phone Numbers with explicit '+' prefix (non-overlapping with Indian mobile)
+  const intlPhoneRegex = /(?<!\w)\+[1-9]\d{0,2}(?:[\s.-]\d{2,5}){2,4}(?!\d)/g;
+  while ((match = intlPhoneRegex.exec(text)) !== null) {
+    const rawMatched = match[0].trim();
+    const start = match.index;
+    const end = start + match[0].length;
+    if (overlapsAny(start, end, occupiedSpans)) continue;
+
+    const digits = rawMatched.replace(/\D/g, '');
+    if (digits.length < 7 || digits.length > 15) continue;
+
+    occupiedSpans.push({ start, end });
+    const normalizedPhone = `+${digits}`;
+    const context = getContextWindow(text, start, end);
+    const indicators = ['INTERNATIONAL_PHONE_NUMBER'];
+    if (/\b(call|whatsapp|sms|contact|helpline|support|toll|reply|phone)\b/i.test(context)) {
+      indicators.push('CONTACT_SOLICITATION_CONTEXT');
+    }
+
+    addEntity({
+      entityType: 'PHONE',
+      originalValue: rawMatched,
+      normalizedValue: normalizedPhone,
+      detectionMethod: 'INTL_E164_PHONE_REGEX',
+      confidence: indicators.includes('CONTACT_SOLICITATION_CONTEXT') ? 92 : 84,
+      associatedIndicators: indicators,
+    });
+  }
+
   // 6. Bank Account Number Candidates (9-18 digits, requires banking context & excludes random numbers)
   const bankAccountRegex = /(?<!\d)(?:\d[\s-]?){9,18}(?!\d)/g;
   while ((match = bankAccountRegex.exec(text)) !== null) {
@@ -856,6 +885,7 @@ export function extractDigitalEvidence(rawText = '') {
         grouped.emails.push(entity.normalizedValue);
         break;
       case 'INDIAN_MOBILE':
+      case 'PHONE':
         grouped.phoneNumbers.push(entity.normalizedValue);
         break;
       case 'UPI_ID':

@@ -24,6 +24,7 @@ export async function getDashboardStats() {
     categoryAgg,
     scoreAgg,
     recentInvestigations,
+    highestRiskRecentInvestigations,
     topEntities,
   ] = await Promise.all([
     Investigation.countDocuments(),
@@ -52,9 +53,16 @@ export async function getDashboardStats() {
     ]),
     Investigation.find()
       .select(
-        'investigationId communicationSource threatScore threatSeverity createdAt'
+        'investigationId communicationSource threatScore threatSeverity riskCategory originalMessage createdAt'
       )
       .sort({ createdAt: -1 })
+      .limit(6)
+      .lean(),
+    Investigation.find({ threatSeverity: { $in: ['HIGH', 'CRITICAL'] } })
+      .select(
+        'investigationId communicationSource threatScore threatSeverity riskCategory createdAt'
+      )
+      .sort({ threatScore: -1, createdAt: -1 })
       .limit(5)
       .lean(),
     ExtractedEntity.find()
@@ -103,6 +111,7 @@ export async function getDashboardStats() {
       byIncidentCategory: incidentCategories,
     },
     recentInvestigations,
+    highestRiskRecentInvestigations,
     topEntities,
   };
 }

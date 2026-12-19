@@ -66,6 +66,16 @@ const detectedIndicatorSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const matchedEntityDetailSchema = new mongoose.Schema(
+  {
+    value: { type: String, required: true, trim: true },
+    entityType: { type: String, required: true, trim: true },
+    sharedIncidentCount: { type: Number, min: 1, default: 1 },
+    reason: { type: String, trim: true, default: '' },
+  },
+  { _id: false }
+);
+
 const historicalMatchSchema = new mongoose.Schema(
   {
     incidentRef: {
@@ -78,9 +88,22 @@ const historicalMatchSchema = new mongoose.Schema(
     scamCategory: { type: String, required: true, trim: true },
     similarityScore: { type: Number, min: 0, max: 100, required: true },
     matchedIdentifiers: { type: [String], default: [] },
+    matchedEntities: { type: [matchedEntityDetailSchema], default: [] },
+    matchReason: { type: String, trim: true, default: '' },
     isDemoData: { type: Boolean, default: true },
   },
   { _id: false }
+);
+
+const chatMessageSchema = new mongoose.Schema(
+  {
+    role: { type: String, enum: ['user', 'assistant'], required: true },
+    content: { type: String, required: true, trim: true, maxlength: 4000 },
+    provider: { type: String, trim: true, default: '' },
+    model: { type: String, trim: true, default: '' },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: true }
 );
 
 const investigationSchema = new mongoose.Schema(
@@ -183,6 +206,10 @@ const investigationSchema = new mongoose.Schema(
       provider: { type: String, default: 'heuristic' },
       model: { type: String, default: 'deterministic-v1' },
       enriched: { type: Boolean, default: false },
+    },
+    chatMessages: {
+      type: [chatMessageSchema],
+      default: [],
     },
   },
   {

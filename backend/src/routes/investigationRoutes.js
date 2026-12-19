@@ -3,12 +3,16 @@ import {
   analyzeInvestigation,
   getInvestigations,
   getInvestigation,
+  fetchInvestigationGraph,
+  postInvestigationChat,
+  deleteInvestigationChat,
   removeInvestigation,
 } from '../controllers/investigationController.js';
 import { validateRequest } from '../middleware/validateRequest.js';
-import { analyzeRateLimiter } from '../middleware/rateLimiter.js';
+import { analyzeRateLimiter, chatRateLimiter } from '../middleware/rateLimiter.js';
 import {
   analyzeInvestigationSchema,
+  chatQuestionSchema,
   listInvestigationsQuerySchema,
   resourceIdParamSchema,
 } from '../validators/investigationValidator.js';
@@ -26,6 +30,25 @@ router.get(
   '/',
   validateRequest({ query: listInvestigationsQuerySchema }),
   getInvestigations
+);
+
+router.get(
+  '/:id/graph',
+  validateRequest({ params: resourceIdParamSchema }),
+  fetchInvestigationGraph
+);
+
+router.post(
+  '/:id/chat',
+  chatRateLimiter,
+  validateRequest({ params: resourceIdParamSchema, body: chatQuestionSchema }),
+  postInvestigationChat
+);
+
+router.delete(
+  '/:id/chat',
+  validateRequest({ params: resourceIdParamSchema }),
+  deleteInvestigationChat
 );
 
 router.get(

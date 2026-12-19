@@ -6,6 +6,11 @@ import {
   getInvestigationById,
   deleteInvestigationById,
 } from '../services/investigationService.js';
+import { getInvestigationGraph } from '../services/graphService.js';
+import {
+  chatWithInvestigation,
+  clearInvestigationChat,
+} from '../services/investigationChatService.js';
 
 export const analyzeInvestigation = asyncHandler(async (req, res) => {
   const { originalMessage, communicationSource } = req.body;
@@ -38,6 +43,35 @@ export const getInvestigation = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, {
     message: 'Investigation retrieved successfully',
     data: investigation,
+  });
+});
+
+export const fetchInvestigationGraph = asyncHandler(async (req, res) => {
+  const graph = await getInvestigationGraph(req.params.id);
+
+  return ApiResponse.success(res, {
+    message: 'Investigation threat graph generated successfully',
+    data: graph,
+  });
+});
+
+export const postInvestigationChat = asyncHandler(async (req, res) => {
+  const result = await chatWithInvestigation(req.params.id, {
+    question: req.body.question,
+  });
+
+  return ApiResponse.success(res, {
+    message: 'Investigation assistant response generated successfully',
+    data: result,
+  });
+});
+
+export const deleteInvestigationChat = asyncHandler(async (req, res) => {
+  const result = await clearInvestigationChat(req.params.id);
+
+  return ApiResponse.success(res, {
+    message: 'Investigation chat cleared successfully',
+    data: result,
   });
 });
 

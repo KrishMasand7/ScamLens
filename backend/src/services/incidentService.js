@@ -12,6 +12,10 @@ function assertDatabaseConnected() {
   }
 }
 
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export async function listIncidents({
   page = 1,
   limit = 20,
@@ -27,11 +31,12 @@ export async function listIncidents({
   if (severity) filter.severity = severity;
   if (typeof isDemoData === 'boolean') filter.isDemoData = isDemoData;
   if (search) {
+    const safeSearch = escapeRegex(search);
     filter.$or = [
-      { incidentId: { $regex: search, $options: 'i' } },
-      { incidentTitle: { $regex: search, $options: 'i' } },
-      { description: { $regex: search, $options: 'i' } },
-      { sampleCommunication: { $regex: search, $options: 'i' } },
+      { incidentId: { $regex: safeSearch, $options: 'i' } },
+      { incidentTitle: { $regex: safeSearch, $options: 'i' } },
+      { description: { $regex: safeSearch, $options: 'i' } },
+      { sampleCommunication: { $regex: safeSearch, $options: 'i' } },
     ];
   }
 
