@@ -102,12 +102,18 @@ export async function createAndAnalyzeInvestigation({
   return investigation;
 }
 
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export async function listInvestigations({
   page = 1,
   limit = 20,
   severity,
   source,
   search,
+  sortBy = "date",
+  sortOrder = "desc",
 }) {
   assertDatabaseConnected();
 
@@ -115,17 +121,24 @@ export async function listInvestigations({
   if (severity) filter.threatSeverity = severity;
   if (source) filter.communicationSource = source;
   if (search) {
+    const safeSearch = escapeRegex(search);
     filter.$or = [
-      { investigationId: { $regex: search, $options: "i" } },
-      { originalMessage: { $regex: search, $options: "i" } },
-      { investigationSummary: { $regex: search, $options: "i" } },
+      { investigationId: { $regex: safeSearch, $options: "i" } },
+      { originalMessage: { $regex: safeSearch, $options: "i" } },
+      { investigationSummary: { $regex: safeSearch, $options: "i" } },
     ];
   }
+
+  const sortDirection = sortOrder === "asc" ? 1 : -1;
+  const sortSpec =
+    sortBy === "score"
+      ? { threatScore: sortDirection, createdAt: -1 }
+      : { createdAt: sortDirection };
 
   const skip = (page - 1) * limit;
   const [items, total] = await Promise.all([
     Investigation.find(filter)
-      .sort({ createdAt: -1 })
+      .sort(sortSpec)
       .skip(skip)
       .limit(limit)
       .lean(),

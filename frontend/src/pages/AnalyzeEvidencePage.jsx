@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertCircle,
+  ArrowRight,
   Loader2,
   RotateCcw,
   ScanSearch,
@@ -302,6 +304,23 @@ export function AnalyzeEvidencePage() {
       {/* Results Section */}
       {!isAnalyzing && result && (
         <div className="space-y-6 animate-fade-in">
+          {(result.investigationId || result._id) && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-navy-900/75 px-4 py-3">
+              <div className="text-xs text-slate-400">
+                Saved investigation record:{' '}
+                <span className="font-mono font-medium text-slate-200">
+                  {result.investigationId || result._id}
+                </span>
+              </div>
+              <Link to={`/investigations/${result.investigationId || result._id}`}>
+                <Button variant="secondary" size="sm">
+                  <span>View full investigation</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </Link>
+            </div>
+          )}
+
           <ThreatScorePanel
             investigation={result}
             sourceLabel={analyzedSourceLabel}

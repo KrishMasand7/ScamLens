@@ -66,3 +66,27 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* React Flow SOC dark controls */
+.react-flow__controls {
+  box-shadow: 0 8px 24px -6px rgba(2, 6, 23, 0.8) !important;
+  border-radius: 0.5rem !important;
+  overflow: hidden;
+}
+
+.react-flow__controls-button {
+  background-color: #0d1428 !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.15) !important;
+  color: #e2e8f0 !important;
+  fill: #e2e8f0 !important;
+}
+
+.react-flow__controls-button:hover {
+  background-color: #192544 !important;
+  color: #ffffff !important;
+  fill: #ffffff !important;
+}
+
+.react-flow__controls-button svg {
+  fill: currentColor !important;
+}

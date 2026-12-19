@@ -22,8 +22,18 @@ export const listInvestigationsQuerySchema = z.object({
   severity: z.enum(THREAT_SEVERITIES).optional(),
   source: z.enum(COMMUNICATION_SOURCES).optional(),
   search: z.string().trim().max(200).optional(),
+  sortBy: z.enum(['date', 'score']).optional().default('date'),
+  sortOrder: z.enum(['asc', 'desc']).optional().default('desc'),
 });
 
 export const resourceIdParamSchema = z.object({
   id: z.string().trim().min(1, 'Resource ID is required').max(100),
+});
+
+export const chatQuestionSchema = z.object({
+  question: z
+    .string({ required_error: 'question is required' })
+    .trim()
+    .min(2, 'Question must be at least 2 characters long')
+    .max(600, 'Question must not exceed 600 characters'),
 });

@@ -1,9 +1,10 @@
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import {
   ShieldAlert,
   LayoutDashboard,
   ScanSearch,
   FolderSearch,
+  History,
   Share2,
   FileText,
   X,
@@ -11,9 +12,10 @@ import {
 import { cn } from '@/utils/cn';
 
 const NAV_ITEMS = [
-  { to: '/', label: 'SOC Overview', icon: LayoutDashboard },
+  { to: '/dashboard', label: 'SOC Overview', icon: LayoutDashboard },
   { to: '/analyze', label: 'Evidence Analyzer', icon: ScanSearch },
   { to: '/investigations', label: 'Investigations', icon: FolderSearch },
+  { to: '/incidents', label: 'Historical Incidents', icon: History },
   { to: '/threat-graph', label: 'Threat Graph', icon: Share2 },
   { to: '/reports', label: 'Intel Reports', icon: FileText },
 ];
@@ -36,7 +38,7 @@ export function Sidebar({ isOpen, onClose }) {
       >
         {/* Brand */}
         <div className="flex h-16 items-center justify-between border-b border-border-subtle px-5">
-          <div className="flex items-center gap-2.5">
+          <Link to="/" onClick={onClose} className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-accent-blue to-accent-violet shadow-glow-blue">
               <ShieldAlert className="h-5 w-5 text-white" />
             </div>
@@ -48,7 +50,7 @@ export function Sidebar({ isOpen, onClose }) {
                 Threat Intel SOC
               </span>
             </div>
-          </div>
+          </Link>
           <button
             type="button"
             onClick={onClose}
@@ -70,7 +72,7 @@ export function Sidebar({ isOpen, onClose }) {
               <NavLink
                 key={item.to}
                 to={item.to}
-                end={item.to === '/'}
+                end={item.to === '/dashboard'}
                 onClick={onClose}
                 className={({ isActive }) =>
                   cn(
@@ -95,7 +97,7 @@ export function Sidebar({ isOpen, onClose }) {
               PS-02 Platform Shell
             </p>
             <p className="mt-0.5 text-xs text-slate-500">
-              Gemini + Groq AI Pipeline Ready
+              AI + Rules Hybrid Pipeline Ready
             </p>
           </div>
         </div>

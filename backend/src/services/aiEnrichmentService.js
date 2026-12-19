@@ -284,6 +284,90 @@ export function applyAiAssessment(analysis, ai, { provider, model }) {
 }
 
 /**
+ * Reuses the configured Gemini -> Groq fallback chain for text responses
+ * (used by the Investigation Chat Assistant).
+ */
+export async function generateChatTextWithAiFallback({
+  systemPrompt,
+  messages = [],
+  temperature = 0.2,
+  maxTokens = 700,
+}) {
+  const safeMessages = Array.isArray(messages)
+    ? messages
+        .filter((m) => m && typeof m.content === 'string' && m.content.trim())
+        .map((m) => ({
+          role: m.role === 'assistant' ? 'assistant' : 'user',
+          content: m.content.trim(),
+        }))
+    : [];
+
+  if (safeMessages.length === 0) return null;
+
+  const tryGeminiChat = async () => {
+    const gemini = getGeminiClient();
+    if (!gemini) return null;
+
+    const contents = safeMessages.map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    }));
+
+    const response = await withTimeout(
+      gemini.models.generateContent({
+        model: env.geminiModel,
+        contents,
+        config: {
+          systemInstruction: systemPrompt,
+          temperature,
+          maxOutputTokens: maxTokens,
+        },
+      }),
+      AI_TIMEOUT_MS,
+      'GeminiChat'
+    );
+
+    const text = response?.text?.trim();
+    return text ? { text, provider: 'gemini', model: env.geminiModel } : null;
+  };
+
+  const tryGroqChat = async () => {
+    const groq = getGroqClient();
+    if (!groq) return null;
+
+    const completion = await withTimeout(
+      groq.chat.completions.create({
+        model: env.groqModel,
+        temperature,
+        max_tokens: maxTokens,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          ...safeMessages,
+        ],
+      }),
+      AI_TIMEOUT_MS,
+      'GroqChat'
+    );
+
+    const text = completion?.choices?.[0]?.message?.content?.trim();
+    return text ? { text, provider: 'groq', model: env.groqModel } : null;
+  };
+
+  for (const ask of [tryGeminiChat, tryGroqChat]) {
+    try {
+      const reply = await ask();
+      if (reply?.text) {
+        return reply;
+      }
+    } catch (error) {
+      console.warn(`AI chat failed (${ask.name}):`, error?.message || 'Provider unavailable');
+    }
+  }
+
+  return null;
+}
+
+/**
  * Asks Gemini (then Groq as fallback) to assess the message and merges the
  * result into the rule-based analysis. If no provider works, the original
  * rule-based analysis is returned unchanged.

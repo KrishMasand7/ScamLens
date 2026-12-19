@@ -22,3 +22,14 @@ export const analyzeRateLimiter = rateLimit({
     message: 'Analysis rate limit exceeded. Please wait before submitting more evidence.',
   },
 });
+
+export const chatRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Chat rate limit exceeded. Please wait before sending more questions.',
+  },
+});

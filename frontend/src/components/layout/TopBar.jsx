@@ -7,12 +7,12 @@ export function TopBar({ onOpenMenu }) {
 
   const statusConfig = {
     online: {
-      label: 'API Online',
+      label: 'AI Engine Online',
       dot: 'bg-risk-low',
       pill: 'border-risk-low/30 bg-risk-low/10 text-risk-low-soft',
     },
     offline: {
-      label: 'API Offline',
+      label: 'AI Engine Offline',
       dot: 'bg-risk-high',
       pill: 'border-risk-high/30 bg-risk-high/10 text-risk-high-soft',
     },

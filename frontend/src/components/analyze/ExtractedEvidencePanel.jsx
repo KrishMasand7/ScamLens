@@ -7,7 +7,7 @@ const EVIDENCE_CATEGORIES = [
     key: 'contact',
     title: 'Contact Handles',
     icon: Phone,
-    types: new Set(['EMAIL', 'INDIAN_MOBILE', 'PHONE_NUMBER']),
+    types: new Set(['EMAIL', 'INDIAN_MOBILE', 'PHONE_NUMBER', 'PHONE']),
     accentClass: 'text-accent-blue-glow border-accent-blue/25 bg-accent-blue/10',
     inertNotice: false,
   },
@@ -46,6 +46,7 @@ const EVIDENCE_CATEGORIES = [
 const ENTITY_TYPE_LABELS = {
   EMAIL: 'Email',
   INDIAN_MOBILE: 'Mobile',
+  PHONE: 'Phone',
   PHONE_NUMBER: 'Phone',
   UPI_ID: 'UPI ID',
   IFSC_CODE: 'IFSC Code',
